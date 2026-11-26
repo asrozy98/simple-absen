@@ -22,9 +22,10 @@ npm run build      # Production build
 npm run start      # Start production server
 npm run lint       # ESLint
 
-# Scripts (need --env-file=.env.local)
-node scripts/seed-admin.js <username> <password> <name>   # Seed admin user
-node scripts/hash-password.js <password>                   # Hash password with bcryptjs
+# Scripts (requires GOOGLE_SERVICE_ACCOUNT_KEY in .env.local)
+# Uses Node 20+ --env-file flag
+npm run seed-admin -- <username> <password> <name>   # Seed admin user
+npm run hash-password -- <password>                   # Hash password with bcryptjs
 ```
 
 ## Project Structure
@@ -115,10 +116,61 @@ Role-based access (admin vs user) is handled in page components via `session.use
 |--------|------|-------------|
 | A: id | string | UUID unique identifier |
 | B: userId | string | References Users.id |
-| C: date | string | YYYY-MM-DD format |
+| C: date | string | YYYY-MM-DD format (en-CA) |
 | D: timeIn | string | HH:mm:ss format (null if not yet clocked in) |
 | E: timeOut | string | HH:mm:ss format (null if not yet clocked out) |
 | F: duration | string | Calculated duration (null if not clocked out yet) |
+
+### Tab "Schedules"
+| Column | Type | Description |
+|--------|------|-------------|
+| A: id | string | UUID unique identifier |
+| B: userId | string | References Users.id |
+| C: day | string | Indonesian (Senin, Selasa, etc.) |
+| D: startTime | string | HH:mm format |
+| E: endTime | string | HH:mm format |
+| F: subject | string | Mata pelajaran |
+| G: className | string | Nama kelas |
+| H: room | string | Ruang kelas |
+| I: createdAt | string | ISO date string |
+
+### Tab "Devices"
+| Column | Type | Description |
+|--------|------|-------------|
+| A: id | string | UUID unique identifier |
+| B: userId | string | References Users.id |
+| C: token | string | JSON.stringify(PushSubscription) |
+| D: updatedAt | string | ISO date string |
+| E: browser | string | Browser name |
+| F: deviceType | string | mobile/desktop |
+| G: os | string | Operating System |
+
+### Tab "Students"
+| Column | Type | Description |
+|--------|------|-------------|
+| A: id | string | UUID unique identifier |
+| B: name | string | Nama Lengkap Siswa |
+| C: className | string | Kelas (e.g., 7A, 8B) |
+| D: gender | string | L / P |
+| E: createdAt | string | ISO date string |
+
+### Tab "StudentAttendance"
+| Column | Type | Description |
+|--------|------|-------------|
+| A: id | string | UUID unique identifier |
+| B: studentId | string | References Students.id |
+| C: teacherId | string | References Users.id |
+| D: date | string | YYYY-MM-DD |
+| E: prayerType | string | "Dhuha" or "Dhuhur" |
+| F: status | string | Alfa, Hadir, Sakit, Haid, Terlambat |
+| G: time | string | HH:mm format (Asia/Jakarta) |
+| H: createdAt | string | ISO date string |
+
+## Operational Quirks
+- **Database Deletion**: Deleting records (Schedules, Devices) uses `range.clear()`. This leaves an **empty row** in the spreadsheet. Mapping logic defaults missing cells to `""` or `null`.
+- **Student Attendance**: Default status is **Alfa**. Default time is current **Asia/Jakarta** time. "Haid" status is only valid for gender "P".
+- **Timezone**: `Asia/Jakarta` (WIB) is the source of truth for all date/time logic. See `src/lib/utils.ts`.
+- **Legacy Components**: `src/components/navbar.tsx` is legacy and contains broken route paths. Use `src/components/sidebar.tsx` instead.
 
 ## Environment Variables (.env.local)
 ```

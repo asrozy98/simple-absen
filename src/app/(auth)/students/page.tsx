@@ -27,7 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, MoreHorizontal } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +37,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useCallback } from "react";
 
 interface Student {
@@ -44,13 +51,18 @@ interface Student {
   name: string;
   className: string;
   gender: "L" | "P";
+  createdAt?: string;
 }
+
+type DialogMode = "add" | "edit";
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<DialogMode>("add");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -63,7 +75,7 @@ export default function StudentsPage() {
     try {
       const res = await fetch("/api/students");
       if (!isMounted() || !res.ok) return;
-      const data = await res.json();
+      const data: Student[] = await res.json();
       setStudents(data);
     } catch {
       if (isMounted()) toast.error("Gagal mengambil data siswa");
@@ -83,145 +95,223 @@ export default function StudentsPage() {
     };
   }, [fetchStudents]);
 
+  const openAdd = () => {
+    setMode("add");
+    setFormData({ name: "", className: "", gender: "L" });
+    setEditingId(null);
+    setOpen(true);
+  };
+
+  const openEdit = (student: Student) => {
+    setMode("edit");
+    setFormData({
+      name: student.name,
+      className: student.className,
+      gender: student.gender,
+    });
+    setEditingId(student.id);
+    setOpen(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdding(true);
     try {
-      const res = await fetch("/api/students", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      if (!res.ok) throw new Error();
-      toast.success("Siswa berhasil ditambahkan");
+      if (mode === "add") {
+        const res = await fetch("/api/students", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(formData),
+        });
+        if (!res.ok) throw new Error();
+        toast.success("Siswa berhasil ditambahkan");
+      } else {
+        if (!editingId) throw new Error("ID siswa tidak ditemukan");
+        const res = await fetch(`/api/students?id=${editingId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(formData),
+        });
+        if (!res.ok) throw new Error();
+        toast.success("Siswa berhasil diperbarui");
+      }
       setFormData({ name: "", className: "", gender: "L" });
+      setEditingId(null);
       setOpen(false);
       fetchStudents(() => true);
     } catch {
-      toast.error("Gagal menambah siswa");
+      toast.error(mode === "add" ? "Gagal menambah siswa" : "Gagal memperbarui siswa");
     } finally {
       setAdding(false);
     }
   };
 
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("Yakin ingin menghapus siswa ini?")) return;
+    try {
+      const res = await fetch(`/api/students?id=${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error();
+      toast.success("Siswa berhasil dihapus");
+      fetchStudents(() => true);
+    } catch {
+      toast.error("Gagal menghapus siswa");
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Data Siswa</h1>
           <p className="text-muted-foreground">
             Kelola data induk siswa sekolah.
           </p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger render={<Button />}>
-            <Plus className="mr-2 h-4 w-4" /> Tambah Siswa
-          </DialogTrigger>
-          <DialogContent>
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
-                <DialogTitle>Tambah Siswa Baru</DialogTitle>
-                <DialogDescription>
-                  Masukkan data lengkap siswa baru di bawah ini.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="name">Nama Lengkap</Label>
-                  <Input
-                    id="name"
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, name: e.target.value })
-                    }
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="className">Kelas</Label>
-                  <Input
-                    id="className"
-                    placeholder="Contoh: 7A, 8B"
-                    value={formData.className}
-                    onChange={(e) =>
-                      setFormData({ ...formData, className: e.target.value })
-                    }
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="gender">Jenis Kelamin</Label>
-                  <Select
-                    value={formData.gender}
-                    onValueChange={(v) =>
-                      setFormData({ ...formData, gender: v as "L" | "P" })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Pilih Jenis Kelamin" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="L">Laki-laki (L)</SelectItem>
-                      <SelectItem value="P">Perempuan (P)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button type="submit" disabled={adding}>
-                  {adding ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    "Simpan Siswa"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button onClick={openAdd}>
+          <Plus className="mr-2 h-4 w-4" /> Tambah Siswa
+        </Button>
       </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <form onSubmit={handleSubmit}>
+            <DialogHeader>
+              <DialogTitle>
+                {mode === "add" ? "Tambah Siswa Baru" : "Edit Data Siswa"}
+              </DialogTitle>
+              <DialogDescription>
+                {mode === "add"
+                  ? "Masukkan data lengkap siswa baru di bawah ini."
+                  : "Ubah data siswa dan klik Simpan untuk memperbarui."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4 sm:grid-cols-2">
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor="name">Nama Lengkap</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="className">Kelas</Label>
+                <Input
+                  id="className"
+                  placeholder="Contoh: 7A, 8B"
+                  value={formData.className}
+                  onChange={(e) =>
+                    setFormData({ ...formData, className: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="gender">Jenis Kelamin</Label>
+                <Select
+                  value={formData.gender}
+                  onValueChange={(v) =>
+                    setFormData({ ...formData, gender: v as "L" | "P" })
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Pilih Jenis Kelamin" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="L">Laki-laki (L)</SelectItem>
+                    <SelectItem value="P">Perempuan (P)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Batal
+              </Button>
+              <Button type="submit" disabled={adding}>
+                {adding ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  mode === "add" ? "Simpan Siswa" : "Perbarui Siswa"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardContent className="p-0 overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[100px]">No</TableHead>
-                <TableHead className="min-w-[180px]">Nama Lengkap</TableHead>
-                <TableHead className="min-w-[80px]">Kelas</TableHead>
-                <TableHead className="min-w-[80px]">Gender</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
+          <div className="min-w-full">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={4} className="h-24 text-center">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto" />
-                  </TableCell>
+                  <TableHead className="w-[50px]">No</TableHead>
+                  <TableHead className="min-w-[180px]">Nama Lengkap</TableHead>
+                  <TableHead className="min-w-[100px]">Kelas</TableHead>
+                  <TableHead className="min-w-[100px]">Gender</TableHead>
+                  <TableHead className="min-w-[120px] text-center">Aksi</TableHead>
                 </TableRow>
-              ) : students.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={4}
-                    className="h-24 text-center text-muted-foreground"
-                  >
-                    Belum ada data siswa.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                students.map((student, index) => (
-                  <TableRow key={student.id}>
-                    <TableCell>{index + 1}</TableCell>
-                    <TableCell className="font-medium whitespace-nowrap">
-                      {student.name}
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="h-24 text-center">
+                      <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{student.className}</TableCell>
-                    <TableCell className="whitespace-nowrap">{student.gender}</TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : students.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={5}
+                      className="h-24 text-center text-muted-foreground"
+                    >
+                      Belum ada data siswa.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  students.map((student, index) => (
+                    <TableRow key={student.id}>
+                      <TableCell>{index + 1}</TableCell>
+                      <TableCell className="font-medium whitespace-nowrap">
+                        {student.name}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {student.className}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {student.gender}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger className="size-8 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEdit(student)}>
+                              <Pencil className="mr-2 h-4 w-4" /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onClick={() => handleDelete(student.id)}
+                              className="text-destructive"
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" /> Hapus
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
     </div>

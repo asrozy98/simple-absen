@@ -62,7 +62,7 @@ export interface StudentAttendance {
 
 let sheetsClient: ReturnType<typeof google.sheets> | null = null;
 
-async function getSheets() {
+export async function getSheets() {
   if (!sheetsClient) {
     const key = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_KEY || "{}");
     const auth = new google.auth.GoogleAuth({
@@ -74,7 +74,7 @@ async function getSheets() {
   return sheetsClient;
 }
 
-function getSpreadsheetId(): string {
+export function getSpreadsheetId(): string {
   return process.env.GOOGLE_SPREADSHEET_ID || "";
 }
 
@@ -92,7 +92,7 @@ const SHEET_HEADERS: Record<string, string[]> = {
 const confirmedSheets = new Set<string>();
 const confirmedHeaderLen = new Map<string, number>();
 
-async function ensureSheetExists(sheets: ReturnType<typeof google.sheets>, spreadsheetId: string, sheetName: string) {
+export async function ensureSheetExists(sheets: ReturnType<typeof google.sheets>, spreadsheetId: string, sheetName: string) {
   const cacheKey = `${spreadsheetId}:${sheetName}`;
   if (confirmedSheets.has(cacheKey)) return;
   const spreadsheet = await sheets.spreadsheets.get({ spreadsheetId });
@@ -575,6 +575,37 @@ export async function addStudent(student: Omit<Student, "id" | "createdAt">): Pr
   });
 
   return newStudent;
+}
+
+export async function updateStudent(id: string, student: Partial<Pick<Student, "name" | "className" | "gender">>): Promise<Student> {
+  const sheets = await getSheets();
+  const spreadsheetId = getSpreadsheetId();
+  await ensureSheetExists(sheets, spreadsheetId, "Students");
+
+  const students = await getStudents();
+  const index = students.findIndex((s) => s.id === id);
+  if (index === -1) {
+    throw new Error("Siswa tidak ditemukan");
+  }
+
+  const existing = students[index];
+  const updated: Student = {
+    ...existing,
+    ...student,
+  };
+
+  // Row number: header is row 1, data starts at row 2
+  const rowNum = index + 2;
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `Students!A${rowNum}:E${rowNum}`,
+    valueInputOption: "RAW",
+    requestBody: {
+      values: [[updated.id, updated.name, updated.className, updated.gender, updated.createdAt]],
+    },
+  });
+
+  return updated;
 }
 
 // Student Attendance
